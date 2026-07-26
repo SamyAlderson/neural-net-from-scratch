@@ -1,39 +1,20 @@
-.gitignore
-------------------------------------------------
-
-# Ignore IDE metadata
-.vscode/
-.idea/
-
-# Ignore compiled and intermediate files
-*.pyc
-*.so
-*.o
-*.class
-
-# Ignore temporary files
-*.tmp
-*.log
-*.tmp/
-
-# Ignore IDE generated files
+# Ignore node_modules and __pycache__ directories
+node_modules/
 __pycache__/
 
-# Ignore generated files by setup.py
-dist/
+# Ignore IDE and editor files
+.vscode/
+.idea/
+.eclipse/
+
+# Ignore build and deployment artifacts
 build/
+dist/
+target/
 
-# Ignore test-related files
-tests/__pycache__/
-tests/*.class
-tests/*.pyc
+# Ignore virtual environment
+venv/
 
-# Ignore pip cache
-pip-wheel-metadata/
-
-# Ignore coverage reports
-.coverage
-.coverage.*
-
-# Ignore virtualenv markers
-__pycache__/venv/
+# Ignore Ruff configuration files
+.ruffconfig
+.ruffignore
