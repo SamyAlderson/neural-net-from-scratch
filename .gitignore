@@ -1,20 +1,23 @@
-# Ignore node_modules and __pycache__ directories
-node_modules/
-__pycache__/
+# .gitignore
 
-# Ignore IDE and editor files
+# ignore ruff config
+.ruffconfig
+
+# ignore ruff cache
+.ruffcache
+
+# ignore ruff log
+.rufflog
+
+# ignore python cache
+__pycache__
+
+# ignore IDE files
 .vscode/
 .idea/
-.eclipse/
 
-# Ignore build and deployment artifacts
-build/
-dist/
-target/
-
-# Ignore virtual environment
-venv/
-
-# Ignore Ruff configuration files
-.ruffconfig
-.ruffignore
+# ignore other stuff
+*.pyc
+*.egg-info
+*.log
+*.tmp
