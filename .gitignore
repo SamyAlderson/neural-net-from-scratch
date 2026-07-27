@@ -1,23 +1,14 @@
 # .gitignore
 
+# ignore ruff cache
+.cache/ruff
+
+# ignore ruff log
+.ruff.log
+
 # ignore ruff config
 .ruffconfig
 
-# ignore ruff cache
-.ruffcache
-
-# ignore ruff log
-.rufflog
-
-# ignore python cache
-__pycache__
-
-# ignore IDE files
-.vscode/
-.idea/
-
-# ignore other stuff
-*.pyc
-*.egg-info
-*.log
-*.tmp
+# ignore ruff cache for specific tool
+.cache/ruff/tool1
+.cache/ruff/tool2
