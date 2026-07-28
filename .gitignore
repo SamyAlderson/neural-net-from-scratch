@@ -4,11 +4,10 @@
 .cache/ruff
 
 # ignore ruff log
-.ruff.log
+.cache/ruff.log
 
 # ignore ruff config
 .ruffconfig
 
-# ignore ruff cache for specific tool
-.cache/ruff/tool1
-.cache/ruff/tool2
+# ignore ruff cache for specific language
+.cache/ruff/.cache/python
