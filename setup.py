@@ -1,3 +1,5 @@
+"""setup.py - Module by Samy Alderson.
+
 from setuptools import setup, find_packages
 
 setup(
