@@ -1,110 +1,128 @@
-# src/neural_network.py
+"""A one-hidden-layer feedforward network written with NumPy only."""
 
 import numpy as np
-from activation_functions import sigmoid, relu, softmax
-from optimizers import SGD, Adam
-from utils import to_numpy
+
+from src.activation_functions import relu, relu_derivative, sigmoid, sigmoid_derivative
+from src.utils import mean_squared_error, to_numpy
+
 
 class NeuralNetwork:
-    """
-    A simple implementation of a neural network from scratch.
-    """
+    """Single hidden layer, ReLU inside, sigmoid outside, mean squared error."""
 
-    def __init__(self, input_dim, hidden_dim, output_dim, activation='relu'):
-        """
-        Initialize the neural network.
+    def __init__(
+        self,
+        input_size: int,
+        hidden_size: int,
+        output_size: int,
+        seed: int = 0,
+    ) -> None:
+        for label, value in (
+            ("input_size", input_size),
+            ("hidden_size", hidden_size),
+            ("output_size", output_size),
+        ):
+            if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
+                raise ValueError(f"{label} must be a positive integer")
 
-        :param input_dim: Dimension of the input layer.
-        :param hidden_dim: Dimension of the hidden layer.
-        :param output_dim: Dimension of the output layer.
-        :param activation: Activation function for the hidden layer.
-        """
-        self.weights1 = np.random.rand(input_dim, hidden_dim)
-        self.weights2 = np.random.rand(hidden_dim, output_dim)
-        self.bias1 = np.zeros((1, hidden_dim))
-        self.bias2 = np.zeros((1, output_dim))
-        self.activation = activation
+        self.input_size = input_size
+        self.hidden_size = hidden_size
+        self.output_size = output_size
+        self.seed = seed
 
-    def forward_pass(self, inputs):
-        """
-        Perform a forward pass through the network.
+        rng = np.random.default_rng(seed)
+        self.parameters = {
+            "w1": rng.normal(0.0, np.sqrt(2.0 / input_size), (input_size, hidden_size)),
+            # a small positive bias keeps ReLU units alive on non-negative
+            # inputs: with zero biases every unit can switch off and stay off
+            "b1": np.full(hidden_size, 0.1),
+            "w2": rng.normal(
+                0.0, np.sqrt(1.0 / hidden_size), (hidden_size, output_size)
+            ),
+            "b2": np.zeros(output_size),
+        }
 
-        :param inputs: Input to the network.
-        :return: Output of the network.
-        """
-        # this was tricky
-        inputs = to_numpy(inputs)
+    def forward_pass(self, inputs) -> tuple[np.ndarray, dict]:
+        """Return the output probabilities and the cache needed to backprop."""
+        x = self._check_inputs(inputs)
+        weights = self.parameters
 
-        # First layer
-        hidden_layer = np.dot(inputs, self.weights1) + self.bias1
-        if self.activation == 'sigmoid':
-            hidden_layer = sigmoid(hidden_layer)
-        elif self.activation == 'relu':
-            hidden_layer = relu(hidden_layer)
-        else:
-            raise ValueError("Unsupported activation function")
+        z1 = x @ weights["w1"] + weights["b1"]
+        a1 = relu(z1)
+        z2 = a1 @ weights["w2"] + weights["b2"]
+        probs = sigmoid(z2)
+        cache = {"x": x, "z1": z1, "a1": a1, "z2": z2, "probs": probs}
+        return probs, cache
 
-        # Second layer
-        output_layer = np.dot(hidden_layer, self.weights2) + self.bias2
-        if self.activation == 'softmax':
-            output_layer = softmax(output_layer)
-        else:
-            raise ValueError("Unsupported activation function")
+    def backward_pass(self, cache: dict, targets) -> dict:
+        """Turn the cached activations into gradients for every parameter."""
+        probs = cache["probs"]
+        expected = to_numpy(targets)
+        if expected.shape != probs.shape:
+            raise ValueError(
+                f"targets shape {expected.shape} does not match output {probs.shape}"
+            )
 
-        return output_layer
+        # the loss is a mean over every output, hence the 2 / size factor
+        scale = 2.0 / expected.size
+        delta2 = scale * (probs - expected) * sigmoid_derivative(cache["z2"])
+        delta1 = (delta2 @ self.parameters["w2"].T) * relu_derivative(cache["z1"])
+        return {
+            "w1": cache["x"].T @ delta1,
+            "b1": np.sum(delta1, axis=0),
+            "w2": cache["a1"].T @ delta2,
+            "b2": np.sum(delta2, axis=0),
+        }
 
-    def backward_pass(self, inputs, targets, output):
-        """
-        Perform a backward pass through the network.
+    def train(
+        self,
+        inputs,
+        targets,
+        epochs: int = 1000,
+        optimizer=None,
+        verbose: bool = False,
+    ) -> list:
+        """Fit the network, returning the loss measured before each update."""
+        if epochs <= 0:
+            raise ValueError("epochs must be positive")
+        x = self._check_inputs(inputs)
+        expected = to_numpy(targets)
+        if expected.shape[0] != x.shape[0]:
+            raise ValueError("inputs and targets must contain the same number of rows")
+        if optimizer is None:
+            from src.optimizers import Adam
 
-        :param inputs: Input to the network.
-        :param targets: Targets for the network.
-        :param output: Output of the network.
-        :return: Gradients of the weights and biases.
-        """
-        # this is a lot of work
-        d_output = output - targets
-        d_weights2 = np.dot(output.T, d_output)
-        d_bias2 = np.sum(d_output, axis=0, keepdims=True)
+            optimizer = Adam(learning_rate=0.1)
 
-        # Backpropagate through the hidden layer
-        d_hidden = np.dot(d_output, self.weights2.T)
-        if self.activation == 'sigmoid':
-            d_hidden = d_hidden * sigmoid(np.dot(inputs, self.weights1) + self.bias1) * (1 - sigmoid(np.dot(inputs, self.weights1) + self.bias1))
-        elif self.activation == 'relu':
-            d_hidden = d_hidden * (relu(np.dot(inputs, self.weights1) + self.bias1) > 0)
-        else:
-            raise ValueError("Unsupported activation function")
+        losses = []
+        report_every = max(1, epochs // 10)
+        for epoch in range(1, epochs + 1):
+            probs, cache = self.forward_pass(x)
+            losses.append(mean_squared_error(probs, expected))
+            self.parameters = optimizer.update(
+                self.parameters, self.backward_pass(cache, expected)
+            )
+            if verbose and (epoch == 1 or epoch % report_every == 0):
+                print(f"epoch {epoch:5d} loss {losses[-1]:.6f}")
+        return losses
 
-        d_weights1 = np.dot(inputs.T, d_hidden)
-        d_bias1 = np.sum(d_hidden, axis=0, keepdims=True)
+    def predict_proba(self, inputs) -> np.ndarray:
+        """Return the raw output probabilities."""
+        probs, _ = self.forward_pass(inputs)
+        return probs
 
-        return d_weights1, d_bias1, d_weights2, d_bias2
+    def predict(self, inputs) -> np.ndarray:
+        """Return class indices, or rounded probabilities for a single output."""
+        probs = self.predict_proba(inputs)
+        if self.output_size == 1:
+            return (probs.ravel() >= 0.5).astype(int)
+        return np.argmax(probs, axis=1)
 
-    def train(self, inputs, targets, optimizer, learning_rate, num_epochs):
-        """
-        Train the network.
-
-        :param inputs: Input to the network.
-        :param targets: Targets for the network.
-        :param optimizer: Optimizer to use.
-        :param learning_rate: Learning rate for the optimizer.
-        :param num_epochs: Number of epochs to train for.
-        """
-        for epoch in range(num_epochs):
-            output = self.forward_pass(inputs)
-            d_weights1, d_bias1, d_weights2, d_bias2 = self.backward_pass(inputs, targets, output)
-            optimizer.update(self.weights1, self.bias1, d_weights1, d_bias1)
-            optimizer.update(self.weights2, self.bias2, d_weights2, d_bias2)
-
-            if epoch % 100 == 0:
-                print(f"Epoch {epoch+1}, Loss: {np.mean((output - targets) ** 2)}")
-
-    def predict(self, inputs):
-        """
-        Make predictions on the network.
-
-        :param inputs: Input to the network.
-        :return: Output of the network.
-        """
-        return self.forward_pass(inputs)
+    def _check_inputs(self, inputs) -> np.ndarray:
+        x = to_numpy(inputs)
+        if x.ndim == 1:
+            x = x.reshape(1, -1)
+        if x.ndim != 2 or x.shape[1] != self.input_size:
+            raise ValueError(
+                f"expected a (rows, {self.input_size}) array, got {x.shape}"
+            )
+        return x

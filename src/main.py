@@ -1,78 +1,75 @@
-# main.py
+"""Train a small network on XOR and say whether it actually learned it."""
 
 import argparse
-import logging
+
 import numpy as np
-from src import neural_network
-from src import activation_functions
-from src import optimizers
-from src import utils
 
-# Setup logging
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
+from src.neural_network import NeuralNetwork
+from src.optimizers import Adam
+from src.utils import mean_squared_error
 
-def parse_args():
-    """Parse command line arguments"""
-    parser = argparse.ArgumentParser(description='Neural network from scratch')
-    parser.add_argument('--train', help='Train the network', action='store_true')
-    parser.add_argument('--test', help='Test the network', action='store_true')
-    parser.add_argument('--input_file', help='Path to input file')
-    parser.add_argument('--output_file', help='Path to output file')
-    parser.add_argument('--num_epochs', type=int, help='Number of epochs', default=100)
-    parser.add_argument('--learning_rate', type=float, help='Learning rate', default=0.01)
-    return parser.parse_args()
 
-def main():
-    """Main entry point"""
-    args = parse_args()
+def build_xor_dataset() -> tuple[np.ndarray, np.ndarray]:
+    """The four XOR points, with targets shaped like the network output."""
+    inputs = np.array([[0.0, 0.0], [0.0, 1.0], [1.0, 0.0], [1.0, 1.0]])
+    targets = np.array([[0.0], [1.0], [1.0], [0.0]])
+    return inputs, targets
 
-    # Load data
-    X, y = utils.load_data(args.input_file)
 
-    # Initialize network
-    network = neural_network.NeuralNetwork(
-        input_dim=X.shape[1],
-        hidden_dim=128,
-        output_dim=10,
-        activation_function=activation_functions.ReLU,
-        optimizer=optimizers.SGD,
-        learning_rate=args.learning_rate
+def run_demo(
+    epochs: int = 3000,
+    learning_rate: float = 0.1,
+    hidden_size: int = 8,
+    seed: int = 0,
+    verbose: bool = False,
+) -> int:
+    """Train on XOR, print the real numbers, return 0 only when XOR is solved."""
+    inputs, targets = build_xor_dataset()
+    network = NeuralNetwork(
+        input_size=2,
+        hidden_size=hidden_size,
+        output_size=1,
+        seed=seed,
+    )
+    optimizer = Adam(learning_rate=learning_rate)
+    network.train(inputs, targets, epochs=epochs, optimizer=optimizer, verbose=verbose)
+
+    probabilities = network.predict_proba(inputs)
+    predictions = network.predict(inputs)
+    expected = targets.ravel().astype(int)
+    loss = mean_squared_error(probabilities, targets)
+
+    print("xor dataset: 4 samples, 2 inputs, 1 output")
+    print(f"network: 2 -> {hidden_size} (relu) -> 1 (sigmoid), adam lr={learning_rate}")
+    print(f"epochs: {epochs}")
+    print(f"final loss: {loss:.6f}")
+    print(f"predictions: {predictions}")
+    print(f"expected:    {expected}")
+    matches = int(np.sum(predictions == expected))
+    print(f"correct: {matches}/4")
+    if matches == len(expected):
+        print("xor solved")
+        return 0
+    print("xor not solved with these hyperparameters")
+    return 1
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Train a tiny network on XOR")
+    parser.add_argument("--epochs", type=int, default=3000)
+    parser.add_argument("--hidden-size", type=int, default=8)
+    parser.add_argument("--learning-rate", type=float, default=0.1)
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--verbose", action="store_true")
+    args = parser.parse_args()
+    return run_demo(
+        epochs=args.epochs,
+        learning_rate=args.learning_rate,
+        hidden_size=args.hidden_size,
+        seed=args.seed,
+        verbose=args.verbose,
     )
 
-    # Train or test the network
-    if args.train:
-        network.train(X, y, num_epochs=args.num_epochs)
-        utils.save_data(network.output, args.output_file)
-    elif args.test:
-        output = network.forward(X)
-        utils.save_data(output, args.output_file)
-    else:
-        logger.error('Either --train or --test flag must be provided')
 
-if __name__ == '__main__':
-    main()
-```
-
-```python
-# setup.py
-
-from setuptools import setup
-
-setup(
-    name='neural-net-from-scratch',
-    version='1.0',
-    description='A simple implementation of a neural network from scratch in Python',
-    author='Samy Alderson',
-    author_email='samyal@none.com',
-    packages=['src'],
-    install_requires=['numpy'],
-    long_description=open('README.md').read(),
-    long_description_content_type='text/markdown'
-)
-```
-
-```python
-# requirements.txt
-
-numpy
+if __name__ == "__main__":
+    raise SystemExit(main())
